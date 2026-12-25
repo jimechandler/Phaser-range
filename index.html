@@ -298,7 +298,7 @@
         <dt>The line</dt><dd>Empty hand, squeeze grip with nothing in reach: a hook fires from the <b>wrist bracer</b>. Cast it toward a lost weapon and it homes, latches and <b>reels it back into your hand</b>. Cast it at a <b>light-target, the drone or the disc</b> and it hauls that in to arm's length &mdash; swing and let go to <b>throw it</b>: a flung target into the drone takes hull, through another target is a double, into the shell pops it; a flung drone slams whatever stops it. Let go still and it lets go. Cast at nothing and it is a rope dart. Grip released, or the trigger with an empty hand, recalls it (desktop: T)</dd>
         <dt>Desktop</dt><dd>Mouse look · click / hold fire · WASD roams the whole room · Shift sprint · <b>Space dash</b> (dodge!) · C duck · wheel sets power · B or 1–9 weapon, 0 the PADD ([ ] turns its pages) · X drops it · in the lobby, click a pad or press Enter · P pause</dd>
       </dl>
-      <p class="footnote">M0.28 feel prototype — seen in a real browser at last: metals that reflect, a console you can read, a dark table; the PADD and the wrist display; two on the range over a subspace link (two channels, interpolated, self-healing); a lighter, pooled renderer; an LCARS palette of secondaries; the remote's hull, the disruptor's two settings, the hook that hauls, an orchestra; the drill (on a clock), Velocity (Janeway rules for two) and Calisthenics with two worlds, squads of Klingons and Nausicaans, and its own opera; settings on the pause menu, music in every room; a physical armory with real throws and catches, the sash, the line, the Onshape bat'leth, a body with a wardrobe, saved games and a record book. On Quest, open this
+      <p class="footnote">M0.28 feel prototype — seen in a real browser at last: metals that reflect, a console you can read, a dark table; the PADD and the wrist display; a wrong room code no longer keeps the world from you; foveation that is really on; lights that hold their count; two on the range over a subspace link (two channels, interpolated, self-healing); a lighter, pooled renderer; an LCARS palette of secondaries; the remote's hull, the disruptor's two settings, the hook that hauls, an orchestra; the drill (on a clock), Velocity (Janeway rules for two) and Calisthenics with two worlds, squads of Klingons and Nausicaans, and its own opera; settings on the pause menu, music in every room; a physical armory with real throws and catches, the sash, the line, the Onshape bat'leth, a body with a wardrobe, saved games and a record book. On Quest, open this
         page in the headset browser. If the Enter button stays unavailable inside an embedded viewer,
         open the page in its own tab.</p>
       <p class="footnote" id="diag" style="font-family:monospace;font-size:11px;color:#6a6a5c;line-height:1.6"></p>
@@ -478,6 +478,8 @@ const TUNE = {
   catchReach: 0.24,        // m from the hand a flying weapon is caught at, grip already squeezed
   catchArm: 1.6,           // m — a squeeze with something flying this close arms a catch instead of casting the line
   paddParkSpeed: 1.5,      // m/s — let the PADD go slower than this and it hangs in the air where it is; faster is a throw
+  foveation: 0.5,          // fixed foveation on the headset while a program runs (0 off … 1 strongest); the lobby and pauses run at 0
+  hailTimeout: 12000,      // ms — a JOIN nobody answers is given up, and the page is a solo player again
   // — grip reach: how close a release has to be to seat in something —
   holsterReach: 0.26,      // m, hips and shoulders
   sashReach: 0.16,         // m, a sheath on the sash (tighter — they sit close together)
@@ -728,7 +730,13 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 /* canvas panels are read at every angle in the headset: full anisotropy keeps their text crisp */
 function crispTexture(tex) { const caps = renderer.capabilities; tex.anisotropy = caps && caps.getMaxAnisotropy ? caps.getMaxAnisotropy() : 1; return tex; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-if (renderer.xr.setFoveation) renderer.xr.setFoveation(1);            // the eye sees the middle; the edges need not be rendered sharp
+/* Fixed foveation: three r128 has no renderer.xr.setFoveation, so the old call did nothing. It is
+   set on the session's own layer. TUNE.foveation while a program runs (the eye sees the middle;
+   the edges need not be rendered sharp); off in the lobby and on a pause, where there is text to read. */
+function applyFoveation() {
+  try { const ses = renderer.xr.getSession && renderer.xr.getSession(); const L = ses && ses.renderState && ses.renderState.baseLayer;
+    if (L && 'fixedFoveation' in L) L.fixedFoveation = (game.phase === 'playing' && !game.paused && !game.over) ? TUNE.foveation : 0; } catch (e) {}
+}
 renderer.setSize(innerWidth, innerHeight);
 renderer.xr.enabled = true;
 document.body.appendChild(renderer.domElement);
@@ -1330,9 +1338,9 @@ const remote = (() => {
   under.name = 'RemoteUnderside'; under.position.y = -0.02; g.add(under);
   const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 14), emitMat);
   eye.name = 'RemoteEye'; eye.position.set(0, 0.0, 0.15); g.add(eye); // +Z faces the player after lookAt
-  const glow = new THREE.PointLight(0xff7a2a, 0, 3); glow.name = 'RemoteGlow';
-  glow.position.copy(eye.position); g.add(glow);
-  scene.add(g);
+  const glow = new THREE.PointLight(0xff7a2a, 0, 3); glow.name = 'RemoteGlow';   // in the scene, following the eye: three.js rebuilds every
+  scene.add(glow);                                                                  // lit shader when the count of visible lights changes, so
+  scene.add(g);                                                                     // a light must never hide with its hull mid-program
   return { g, eye, eyeMat: emitMat, glow, chrome, chromeBase: new THREE.Color(0xc8ccd4),
     state: 'stalk', timer: 0, from: new THREE.Vector3(0, 1.6, -3), to: new THREE.Vector3(),
     pos: new THREE.Vector3(0, 1.6, -3), base: new THREE.Vector3(0, 1.6, -3),
@@ -1614,14 +1622,13 @@ function makeDisc(n) {
     new THREE.MeshBasicMaterial({ color: 0xc4a6ff, transparent: true, opacity: 0.5,
       depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.name = 'DiscHalo' + n; disc.add(halo);
-  const lamp = new THREE.PointLight(0xc4a6ff, 1.1, 5); lamp.name = 'DiscLamp' + n; disc.add(lamp);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(TUNE.discRadius * 1.05, 0.006, 6, 20),
     new THREE.MeshBasicMaterial({ color: 0xc4a6ff, transparent: true, opacity: 0.85,
       depthWrite: false, blending: THREE.AdditiveBlending }));
   rim.material.name = 'Mat_DiscRim'; rim.name = 'DiscRim' + n;
   rim.rotation.x = Math.PI / 2; disc.add(rim);
   disc.visible = false; scene.add(disc);
-  return { mesh: disc, halo, lamp, rim, v: new THREE.Vector3(), live: false, serveT: 0,
+  return { mesh: disc, halo, rim, heat: 0, v: new THREE.Vector3(), live: false, serveT: 0,
            spin: Math.random() * 6, wobX: 0, wobZ: 0, energy: 0, hp: TUNE.discHP, dead: false,
            sinceStrike: 0, lastBladeHit: -9 };
 }
@@ -1711,6 +1718,7 @@ function onDiscStruck(dir, energy, disc) {
 /* five strikes and the disc bursts; the court always keeps at least one in play */
 function destroyDisc(D) {
   D.dead = true; D.live = false;
+  if (D.hooked) { D.hooked = false; lines.forEach(L => { if (L.caught && L.caught.obj === D) { L.caught = null; releaseLine(L.i); } }); }
   popEffect(D.mesh.position, 0xc4a6ff); popEffect(D.mesh.position, 0xffffff); AudioKit.impact(1, true); AudioKit.ackBeep();
   scene.remove(D.mesh);
   const k = VEL.discs.indexOf(D); if (k >= 0) VEL.discs.splice(k, 1);
@@ -1781,6 +1789,19 @@ function velocityTick(dt) {
   VEL.splitT += dt;
   if (VEL.splitT >= TUNE.discSplitEvery && VEL.discs.length < TUNE.discMax) { VEL.splitT = 0; splitDiscs(); }
   for (const D of VEL.discs) discTick(D, dt);
+  lampsTick();
+}
+/* Two lamps for however many discs: lent each frame to the two live discs nearest your head.
+   Discs used to carry a light each and show or hide it with every serve — and every change in
+   the number of visible lights makes three.js rebuild every lit shader, a hitch in the headset. */
+const DISC_LAMPS = [1, 2].map(n => { const l = new THREE.PointLight(0xc4a6ff, 0, 5); l.name = 'DiscLamp' + n; l.visible = false; scene.add(l); return l; });
+const _lampHead = new THREE.Vector3();
+function lampsTick() {
+  camera.getWorldPosition(_lampHead);
+  const live = VEL.discs.filter(D => D.live || D.hooked).sort((a, b) => a.mesh.position.distanceToSquared(_lampHead) - b.mesh.position.distanceToSquared(_lampHead));
+  DISC_LAMPS.forEach((l, k) => { const D = live[k];
+    if (!D) { l.intensity = 0; return; }
+    l.position.copy(D.mesh.position); l.intensity = 1.1 + 2.4 * D.heat; l.color.setHSL(0.55 - 0.55 * D.heat, 1, 0.6); });
 }
 function discTick(D, dt) {
   const d = D.mesh;
@@ -1795,7 +1816,8 @@ function discTick(D, dt) {
   if (D.rim) { D.rim.material.color.setHSL(0.55 - 0.55 * heat, 1.0, 0.5 + 0.3 * heat);
                D.rim.material.opacity = 0.55 + 0.45 * heat; }
   if (D.halo) D.halo.material.opacity = 0.35 + 0.5 * heat;
-  if (D.lamp) { D.lamp.intensity = 1.1 + 2.4 * heat; D.lamp.color.setHSL(0.55 - 0.55 * heat, 1, 0.6); }
+  D.heat = heat;
+  if (D.hooked) return;                                      // on the line: the hook moves it, the court does not re-serve it
   if (!D.live) { D.serveT -= dt; if (D.serveT <= 0 && game.running) velocityLaunch(D); return; }
   d.position.addScaledVector(D.v, dt);
   const X = TUNE.courtX - TUNE.discRadius, Z = TUNE.courtZ - TUNE.discRadius,
@@ -1852,8 +1874,10 @@ function discTint(D) {
 }
 function applyProgram() {
   const v = game.program === 'velocity', c = game.program === 'calisthenics';
+  if (typeof applyFoveation === 'function') applyFoveation();
   court.visible = v;
   remote.g.visible = !v && !c && remote.state !== 'dead';
+  remote.glow.visible = !v && !c; DISC_LAMPS.forEach(l => { l.visible = v; });
   if (typeof calisProps !== 'undefined') {
     const world = typeof calisWorldName === 'function' ? calisWorldName() : 'arena';
     calisProps.visible = c && world === 'arena'; calisArena.visible = c && world === 'arena'; calisQonos.visible = c && world === 'qonos';
@@ -1918,7 +1942,7 @@ function destroyRemote(disintegrate) {
   else { popEffect(R.pos, 0xfff3d6); popEffect(R.pos, 0xff9c00); popEffect(R.pos, 0xc8ccd4); }
   game.drones = (game.drones || 0) + 1; R.hot = (R.hot || 0) + 1; addScore(TUNE.ptsRemoteKill); bumpStreak();
   toast((disintegrate ? 'DRONE DISINTEGRATED +' : 'DRONE DESTROYED +') + TUNE.ptsRemoteKill);
-  R.state = 'dead'; R.timer = TUNE.remoteRespawn; R.g.visible = false; R.hooked = false; R.slam = null;
+  R.state = 'dead'; R.timer = TUNE.remoteRespawn; R.g.visible = false; R.glow.intensity = 0; R.hooked = false; R.slam = null;
   lines.forEach(L => { if (L.caught && L.caught.kind === 'remote') L.caught = null; });
   AudioKit.humUpdate(0, 99); hudDirty = true; saveGame();
 }
@@ -2347,7 +2371,7 @@ function setPause(on) {
   if (Net.active && Net.role === 'guest') { if (on) toast('ONLY THE HOST CAN HOLD THE PROGRAM'); return; }
   if (on && (!game.running || game.over || game.paused)) return;
   if (!on && !game.paused) return;
-  game.paused = on;
+  game.paused = on; applyFoveation();
   if (on) {
     saveGame();
     AudioKit.beamStop();
@@ -3596,9 +3620,19 @@ Net.join = function (code) {
       const conn = peer.connect(netRoomId(code), { serialization: 'json', reliable: true });
       let fast = null; try { fast = peer.connect(netRoomId(code), { label: 'fast', serialization: 'json', reliable: false }); } catch (e) { fast = null; }
       Net.attach(conn, 'guest', fast); });
-    peer.on('error', err => { Net.state = 'error'; netSetStatus('LINK ERROR · ' + (err && err.type || err)); netMaybeRejoin(); });
+    peer.on('error', err => { Net.state = 'error'; netSetStatus(err && err.type === 'peer-unavailable' ? 'NO ROOM ' + code + ' · CHECK THE CODE' : 'LINK ERROR · ' + (err && err.type || err));
+      if (!(err && err.type === 'peer-unavailable')) netMaybeRejoin(); else netAbandonJoin(); });
+    setTimeout(() => { if (Net.role === 'guest' && !Net.active) { netSetStatus('NO ANSWER FROM ' + code); netAbandonJoin(); } }, TUNE.hailTimeout);   // a hail nobody answers
   });
 };
+/* a hail that never connected: let go of the peer and be a solo player again */
+function netAbandonJoin() {
+  if (Net.active) return;
+  try { if (Net.peer) Net.peer.destroy(); } catch (e) {}
+  Net.peer = null; Net.role = null; Net.code = ''; Net.rejoin.code = ''; Net.rejoin.tries = 0;
+  if (Net.state !== 'error') Net.state = 'idle';
+  if (typeof drawCommPanel === 'function') drawCommPanel();
+}
 /* a guest that loses the link tries the same code again, three times, a few seconds apart */
 function netMaybeRejoin() {
   const R = Net.rejoin; if (!R.code || R.tries >= 3) return;
@@ -3853,7 +3887,7 @@ function netGuestTick(dt) {
   gibsTick(dt);
 }
 function netGuestEnterPlay() {
-  game.phase = 'playing'; stageTable.visible = false; game.over = false;
+  game.phase = 'playing'; stageTable.visible = false; game.over = false; applyFoveation();
   recallLoose(false);
   for (const w of ARMS) { const u = w.userData; if (u.isGun) { u.battery = u.batteryMax; u.wasDry = false; updateBatteryGauge(w); } }
   if (game.program === 'calisthenics') calisLoadout();
@@ -4770,7 +4804,7 @@ function beginDrill() {
   game.phase = 'playing';
   stageTable.visible = false;
   AudioKit.ackBeep(); flashGrid(0.5);
-  resetGame();
+  resetGame(); applyFoveation();
   Music.play(game.program);
   toast('PROGRAM RUNNING');
 }
@@ -5146,7 +5180,7 @@ function nearestHead(pos, out) {
   if (PLAYERS[1].present) { const d = pos.distanceTo(PLAYERS[1].head); if (d < bd) { bd = d; best = PLAYERS[1]; } }
   out.copy(best.head); return best;
 }
-function authority() { return Net.role !== 'guest'; }
+function authority() { return !(Net.role === 'guest' && (Net.active || Net.state === 'loading' || Net.state === 'connecting')); }   // a guest only while a link is live or opening; a failed hail hands the world back
 
 function remoteTick(dt) {
   const R = remote, ag = remoteAgilityNow();
@@ -5185,7 +5219,14 @@ function remoteTick(dt) {
     R.timer = (TUNE.remoteStalkMin + Math.random() * (TUNE.remoteStalkMax - TUNE.remoteStalkMin)) / ag;
     remotePickWaypoint();
   }
-  // silhouette-readable emitter
+  remoteEmitterTick();
+  remoteVisuals(dt);
+}
+/* silhouette-readable emitter: the eye and the glow tell the state (a guest runs this on the host's state too) */
+function remoteEmitterTick() {
+  const R = remote;
+  R.eye.getWorldPosition(R.glow.position);
+  if (R.state === 'dead') { R.glow.intensity = 0; return; }
   if (R.state === 'telegraph') {
     const k = 1 - R.timer / telegraphNow();
     R.eyeMat.color.setRGB(0.25 + 0.75 * k, 0.1, 0.1); R.glow.color.setHex(0xff3322); R.glow.intensity = 1.5 * k;
@@ -5201,7 +5242,6 @@ function remoteTick(dt) {
     if (R.chrome.emissive) R.chrome.emissive.setRGB(0, 0, 0);
     R.g.scale.setScalar(1);
   }
-  remoteVisuals(dt);
 }
 function remoteVisuals(dt) {
   const R = remote;
@@ -5428,7 +5468,7 @@ function parkRemote() {
 
 let endedAt = 0;
 function endProgram() {
-  game.running = false; game.over = true; endedAt = gt;
+  game.running = false; game.over = true; endedAt = gt; applyFoveation();
   if (game.program === 'calisthenics') { warriors.forEach(W => { W.state = 'off'; }); }
   AudioKit.beamStop(); AudioKit.chargeStop();          // no whine left hanging past the end
   activePhasers.forEach(p => { p.userData.holding = false; p.userData.beaming = false; p.userData.charge = 0; });
@@ -5575,7 +5615,7 @@ btnVR.addEventListener('click', async () => {
     }
     playerRig.position.y = (refType === 'local') ? 1.6 : 0; // 'local' starts at head, not floor
     startProgram('vr');
-    applyRefresh();
+    applyRefresh(); applyFoveation();
     session.addEventListener('end', () => {
       saveGame(); Music.stop();
       game.running = false; game.phase = 'idle'; game.mode = null; AudioKit.humStop(); AudioKit.beamStop();
@@ -5787,7 +5827,7 @@ renderer.setAnimationLoop((time) => {
   if (game.mode === 'desk') deskTick(dt);
   if (!game.paused && (game.running || game.over)) {
     updateAim();
-    if (!authority()) { /* a guest renders the host's world */ }
+    if (!authority()) { if (game.program === 'velocity') lampsTick(); else if (game.program === 'range') remoteEmitterTick(); }   // a guest renders the host's world: its lights follow the snapshot
     else if (game.program === 'velocity') {
       if (game.running) velocityTick(dt);
     } else if (game.program === 'calisthenics') {

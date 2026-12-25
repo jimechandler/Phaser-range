@@ -15,7 +15,7 @@ The feel is the point: everything is gripped, holstered, thrown and caught by ha
 | Path | What it is |
 | --- | --- |
 | `index.html` | The whole game. The only file GitHub Pages needs. |
-| `harness/` | The offline test harness: `node harness/run.js` boots the page in a `vm` context against a behavioural three.js double (`fake-three.js`) and runs the suites (`suite-00` … `suite-21`, 739 assertions at v0.28). No browser, no GPU; a few seconds. |
+| `harness/` | The offline test harness: `node harness/run.js` boots the page in a `vm` context against a behavioural three.js double (`fake-three.js`) and runs the suites (`suite-00` … `suite-22`, 761 assertions at v0.28). No browser, no GPU; a few seconds. |
 | `rt/` | The real-browser rig: `serve.js` serves `index.html` with a local three.js in place of the CDN; `drive.js` walks every room in headless Chrome and collects console and page errors; `views.js` and `look*.js` take scripted screenshots. `npm run lint` extracts the script blocks and runs ESLint over them. |
 | `tools/type1-decimate.py` | Quantises the Type 1 phaser mesh that is embedded in `index.html` as `TYPE1_MESH`. |
 

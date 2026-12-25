@@ -24,6 +24,7 @@ class Vector3 {
   crossVectors(a, b) { const ax = a.x, ay = a.y, az = a.z, bx = b.x, by = b.y, bz = b.z;
     return this.set(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx); }
   cross(v) { return this.crossVectors(this, v); }
+  lerp(v, t) { this.x += (v.x - this.x) * t; this.y += (v.y - this.y) * t; this.z += (v.z - this.z) * t; return this; }
   lerpVectors(a, b, t) { return this.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t); }
   applyQuaternion(q) { const x = this.x, y = this.y, z = this.z, qx = q.x, qy = q.y, qz = q.z, qw = q.w;
     const ix = qw * x + qy * z - qz * y, iy = qw * y + qz * x - qx * z, iz = qw * z + qx * y - qy * x, iw = -qx * x - qy * y - qz * z;
@@ -31,6 +32,8 @@ class Vector3 {
   applyMatrix4(m) { const e = m.elements, x = this.x, y = this.y, z = this.z;
     const w = 1 / ((e[3] * x + e[7] * y + e[11] * z + e[15]) || 1);
     return this.set((e[0] * x + e[4] * y + e[8] * z + e[12]) * w, (e[1] * x + e[5] * y + e[9] * z + e[13]) * w, (e[2] * x + e[6] * y + e[10] * z + e[14]) * w); }
+  toArray() { return [this.x, this.y, this.z]; }
+  angleTo(v) { const d = Math.sqrt(this.lengthSq() * v.lengthSq()); if (d === 0) return Math.PI / 2; return Math.acos(clamp(this.dot(v) / d, -1, 1)); }
   setFromMatrixPosition(m) { const e = m.elements; return this.set(e[12], e[13], e[14]); }
   setFromMatrixColumn(m, i) { const e = m.elements; return this.set(e[i * 4], e[i * 4 + 1], e[i * 4 + 2]); }
   transformDirection(m) { const e = m.elements, x = this.x, y = this.y, z = this.z;
@@ -48,8 +51,17 @@ class Quaternion {
   clone() { return new Quaternion(this.x, this.y, this.z, this.w); }
   identity() { return this.set(0, 0, 0, 1); }
   length() { return Math.hypot(this._x, this._y, this._z, this._w); }
+  dot(q) { return this._x * q._x + this._y * q._y + this._z * q._z + this._w * q._w; }
   normalize() { const l = this.length() || 1; return this.set(this._x / l, this._y / l, this._z / l, this._w / l); }
   invert() { return this.set(-this._x, -this._y, -this._z, this._w); }
+  slerp(qb, t) { if (t === 0) return this; if (t === 1) return this.copy(qb);
+    const x = this._x, y = this._y, z = this._z, w = this._w; let cosHalf = w * qb._w + x * qb._x + y * qb._y + z * qb._z;
+    let bx = qb._x, by = qb._y, bz = qb._z, bw = qb._w; if (cosHalf < 0) { cosHalf = -cosHalf; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+    if (cosHalf >= 1) return this;
+    const sqrSinHalf = 1 - cosHalf * cosHalf;
+    if (sqrSinHalf <= Number.EPSILON) { const s = 1 - t; return this.set(s * x + t * bx, s * y + t * by, s * z + t * bz, s * w + t * bw).normalize(); }
+    const sinHalf = Math.sqrt(sqrSinHalf), half = Math.atan2(sinHalf, cosHalf), ra = Math.sin((1 - t) * half) / sinHalf, rb = Math.sin(t * half) / sinHalf;
+    return this.set(x * ra + bx * rb, y * ra + by * rb, z * ra + bz * rb, w * ra + bw * rb); }
   setFromUnitVectors(a, b) { let r = a.dot(b) + 1;
     if (r < 1e-8) { r = 0; if (Math.abs(a.x) > Math.abs(a.z)) return this.set(-a.y, a.x, 0, r).normalize(); return this.set(0, -a.z, a.y, r).normalize(); }
     return this.set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, r).normalize(); }
@@ -194,6 +206,9 @@ class Object3D {
     if (this.parent) { const pq = new Quaternion(); this.parent.getWorldQuaternion(pq); this.quaternion.premultiply(pq.invert()); } }
   localToWorld(v) { this.updateWorldMatrix(true, false); return v.applyMatrix4(this.matrixWorld); }
   worldToLocal(v) { this.updateWorldMatrix(true, false); const inv = new Matrix4().copy(this.matrixWorld); return v.applyMatrix4(invert4(inv)); }
+  rotateY(a) { const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), a); this.quaternion.multiply(q); return this; }
+  rotateZ(a) { const q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), a); this.quaternion.multiply(q); return this; }
+  rotateX(a) { const q = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), a); this.quaternion.multiply(q); return this; }
   traverse(fn) { fn(this); this.children.forEach(c => c.traverse(fn)); }
 }
 class Group extends Object3D { constructor() { super(); this.type = 'Group'; } }
@@ -201,14 +216,19 @@ class Scene extends Object3D { constructor() { super(); this.background = null; 
 class Camera extends Object3D { constructor() { super(); this.isCamera = true; }
   getWorldDirection(v) { this.updateWorldMatrix(true, false); const e = this.matrixWorld.elements; return v.set(-e[8], -e[9], -e[10]).normalize(); } }
 class PerspectiveCamera extends Camera { constructor(fov, aspect, near, far) { super(); this.fov = fov; this.aspect = aspect; this.near = near; this.far = far; } updateProjectionMatrix() {} }
-class Geometry { constructor(...a) { this.parameters = a; this.attributes = {}; } setAttribute(n, a) { this.attributes[n] = a; return this; } dispose() {} }
+class Geometry { constructor(...a) { this.parameters = a; this.attributes = {}; this.index = null; } setAttribute(n, a) { this.attributes[n] = a; return this; } setIndex(a) { this.index = a; return this; } setFromPoints(pts) { this.points = pts; return this; } computeVertexNormals() { return this; } dispose() {} }
 const geo = () => class extends Geometry {};
 class Material { constructor(p = {}) { Object.assign(this, { transparent: false, opacity: 1, name: '', side: 0, blending: 1, depthWrite: true }, p);
   this.color = new Color(p.color !== undefined ? p.color : 0xffffff); }
   clone() { const m = new this.constructor({}); Object.assign(m, this); m.color = this.color.clone(); return m; } }
-class Mesh extends Object3D { constructor(g, m) { super(); this.geometry = g; this.material = m; this.type = 'Mesh'; } }
+class Mesh extends Object3D { constructor(g, m) { super(); this.geometry = g; this.material = m; this.type = 'Mesh'; this.isMesh = true; }
+  clone() { const c = new Mesh(this.geometry, this.material); c.name = this.name; c.position.copy(this.position); c.quaternion.copy(this.quaternion); c.scale.copy(this.scale); c.visible = this.visible; return c; } }
 class Line extends Mesh {} class LineSegments extends Line {}
+class Sprite extends Object3D { constructor(m) { super(); this.material = m; this.isSprite = true; } }
+class InstancedMesh extends Mesh { constructor(g, m, n) { super(g, m); this.count = n; this.instanceMatrix = { needsUpdate: false }; this._mats = []; } setMatrixAt(i, m) { this._mats[i] = m; } }
 class Light extends Object3D { constructor(c, i) { super(); this.color = new Color(c); this.intensity = i; } }
+class HemisphereLight extends Light { constructor(c, g, i) { super(c, i); this.groundColor = new Color(g); } }
+class Points extends Object3D { constructor(g, m) { super(); this.geometry = g; this.material = m; } }
 class PointLight extends Light { constructor(c, i, d) { super(c, i); this.distance = d; } }
 class Vector2 { constructor(x = 0, y = 0) { this.x = x; this.y = y; } set(x, y) { this.x = x; this.y = y; return this; } clone() { return new Vector2(this.x, this.y); } }
 class Path { constructor(pts) { this.pts = pts ? pts.slice() : []; } moveTo(x, y) { this.pts.push(new Vector2(x, y)); return this; }
@@ -226,23 +246,26 @@ class Raycaster {
     return out.sort((a, b) => a.distance - b.distance); }
 }
 class WebGLRenderer {
-  constructor() { const controllers = []; this._loop = null;
+  constructor() { const controllers = [], grips = []; this._loop = null;
     this.domElement = { addEventListener() {}, requestPointerLock() {}, style: {} };
     this.xr = { enabled: false, isPresenting: false, _session: null,
       getController(i) { if (!controllers[i]) controllers[i] = new Group(); return controllers[i]; },
+      getControllerGrip(i) { if (!controllers[i]) controllers[i] = new Group(); return controllers[i]; },   // one pose per hand in the fake
       setReferenceSpaceType() {}, async setSession(s) { this._session = s; this.isPresenting = true; },
       getSession() { return this._session; } }; }
   setPixelRatio() {} setSize() {} render() {} setAnimationLoop(fn) { this._loop = fn; }
 }
 
 module.exports = {
-  Vector2, Path, Vector3, Quaternion, Euler, Matrix4, Color, Object3D, Group, Scene, PerspectiveCamera, Mesh, Line, LineSegments,
+  Vector2, Path, Vector3, Quaternion, Euler, Matrix4, Color, Object3D, Group, Scene, PerspectiveCamera, Mesh, Line, LineSegments, InstancedMesh,
   Shape, CanvasTexture, Raycaster, WebGLRenderer,
   BoxGeometry: geo(), SphereGeometry: geo(), CylinderGeometry: geo(), TorusGeometry: geo(), RingGeometry: geo(),
   PlaneGeometry: geo(), CircleGeometry: geo(), ConeGeometry: geo(), ExtrudeGeometry: geo(), BufferGeometry: geo(),
   Float32BufferAttribute: class { constructor(a, n) { this.array = a; this.itemSize = n; } },
-  MeshBasicMaterial: Material, MeshStandardMaterial: Material, LineBasicMaterial: Material,
-  HemisphereLight: Light, DirectionalLight: Light, PointLight,
+  BufferAttribute: class { constructor(a, n) { this.array = a; this.itemSize = n; this.needsUpdate = false; } setUsage() { return this; } },
+  DynamicDrawUsage: 35048,
+  MeshBasicMaterial: Material, MeshStandardMaterial: Material, LineBasicMaterial: Material, SpriteMaterial: Material, Sprite,
+  HemisphereLight, DirectionalLight: Light, PointLight, Points, PointsMaterial: Material,
   FogExp2: class { constructor(c, d) { this.color = new Color(c); this.density = d; } },
   DoubleSide: 2, AdditiveBlending: 2,
 };

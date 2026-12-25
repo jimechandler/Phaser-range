@@ -1,0 +1,16 @@
+{
+  "name": "phaser-range-rt",
+  "private": true,
+  "description": "Real-browser test rig for Phaser Range: serves index.html with a local three.js, drives every room in headless Chrome, takes screenshots",
+  "scripts": {
+    "serve": "node serve.js",
+    "smoke": "node drive.js",
+    "views": "node views.js",
+    "lint": "node -e \"const fs=require('fs');const s=fs.readFileSync('../index.html','utf8');fs.writeFileSync('game.js',[...s.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)].map(m=>m[1]).join('\\n'))\" && eslint --no-eslintrc -c .eslintrc.json game.js"
+  },
+  "dependencies": {
+    "eslint": "^8.57.1",
+    "puppeteer-core": "^22.15.0",
+    "three": "0.128.0"
+  }
+}

@@ -31,7 +31,8 @@ suite("bat'leth still works as a weapon: shoulder holster, two hands, throw", ()
   placeHand(0, -0.25, 1.3, -0.3); placeHand(1, 0.25, 1.3, -0.3); settle(); grip(1);
   assert(b.userData.support === 1, 'spanned by both hands');
   frame();
-  assert(near(b.position.x, 0, 1e-6) && near(b.position.z, -0.3, 1e-6), 'centred between the hands');
+  const mid = fistCenter(0).add(fistCenter(1)).multiplyScalar(0.5);
+  assert(b.position.distanceTo(mid) < 1e-6, 'centred between the fists');
   ungrip(1); settle();
   for (let k = 0; k < 6; k++) { ctrl(0).position.z -= 3.0 / 72; frame(1 / 72); }
   ungrip(0);

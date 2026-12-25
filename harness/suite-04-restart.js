@@ -1,7 +1,7 @@
 suite('restart mid-program hands a lost knife back to the sash, not the hidden table', () => {
   enterVR(); resetAll(); frame();
   handAtWorld(0, tableWorld(knife(2))); settle(); grip(0);
-  handAtWorld(1, worldOf(lobbyPads[2].mesh)); settle(); handFire(hands[1], true, 'trigger');
+  handAtWorld(1, worldOf(lobbyPads.find(p => p.id === 'begin').mesh)); settle(); handFire(hands[1], true, 'trigger');
   assert(game.running, 'running');
   game.pips = 50;
   placeHand(0, 0.2, 1.4, -0.2); settle();

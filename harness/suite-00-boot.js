@@ -19,10 +19,16 @@ this.ungrip = (i) => handGripEnd(i);
 this.slotWorld = (k) => worldOf(HOLSTERS[k].anchor);
 this.tableWorld = (w) => worldOf(w.userData.tableAnchor);
 this.knife = (n) => arms['dktahg' + n];
-this.resetAll = () => { ARMS.forEach(w => returnToTable(w)); thrown.length = 0; hands.forEach(h => { if (h.velHist) h.velHist.forEach(v => v.set(0,0,0)); }); };
+this.parkRemoteAt = (x, y, z) => { remote.pos.set(x, y, z); remote.base.copy(remote.pos); remote.from.copy(remote.pos); remote.to.copy(remote.pos); remote.t = 0; remote.travel = 99; remote.state = 'stalk'; remote.timer = 99; remote.g.position.copy(remote.pos); };
+this.fistQ = (i) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); fistPose(i, p, q); return q; };
+this.fistCenter = (i) => { const p = new THREE.Vector3(), q = new THREE.Quaternion(); fistPose(i, p, q); return p; };
+this.fistAxis = (i, local) => new THREE.Vector3(...local).applyQuaternion(fistQ(i));
+this.resetAll = () => { ARMS.forEach(w => returnToTable(w)); thrown.length = 0; retractAllLines();
+  game.phase = 'select'; game.running = false; game.over = false; stageTable.visible = true; if (game.program !== 'range') setProgram('range');
+  hands.forEach(h => { if (h.velHist) h.velHist.forEach(v => v.set(0,0,0)); }); };
 
 suite('boot: armory, sash, table, cell', () => {
-  assert(ARMS.length === 11, 'eleven weapons: 4 guns, bat\'leth, six d\'k tahgs');
+  assert(ARMS.length === 15, 'fifteen things on the table: 7 guns, bat\'leth, six d\'k tahgs, the PADD');
   assert(instancesOf('dktahg').length === 6, 'six d\'k tahg instances');
   assert(arms.dktahg1 && arms.dktahg6 && arms.dktahg1 !== arms.dktahg6, 'knives are distinct objects');
   assert(arms.dktahg3.userData.label === "D'K TAHG 3", 'knives are numbered');
@@ -35,7 +41,7 @@ suite('boot: armory, sash, table, cell', () => {
   assert(sash.name === 'KlingonSash' && sash.parent === bodyFrame, 'the sash rides the body frame');
   assert(sash.children.filter(c => /^SashSheath\d$/.test(c.name)).length === 6, 'six sheath meshes');
   assert(sash.children.every(c => c.name), 'every sash part is named');
-  assert(lobbyPads.length === 3 && lobbyPads.map(p => p.id).join() === 'range,velocity,begin', 'three lobby pads');
+  assert(lobbyPads.length === 5 && lobbyPads.map(p => p.id).join() === 'range,velocity,calisthenics,resume,begin', 'five lobby pads');
   assert(arms.fc.userData.batteryMax === 2.0 && arms.rifle.userData.batteryMax === 3.8, 'cells hold twice v0.17 capacity');
   assert(near(TUNE.batteryRegen, 0.10), 'regen is 0.10 units/s');
   // the sash runs right shoulder → left hip, on the front of the body

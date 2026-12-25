@@ -75,7 +75,7 @@ suite('a phaser never flies, whatever the swing', () => {
 suite('desktop: G throws with a synthetic velocity, X drops', () => {
   resetAll(); frame();
   game.mode = 'desk'; setupDesk(); refreshHeld();
-  deskTake(ARMORY[5]);
+  deskTake(ARMORY.find(d => d.id === 'dktahg'));
   const cur = heldBy(2);
   assert(cur && cur.userData.def.id === 'dktahg', 'desk took a knife');
   const v = new THREE.Vector3(0, 1.2, -9);

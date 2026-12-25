@@ -293,11 +293,12 @@
         <dt>Bolts</dt><dd>A bolt never just vanishes &mdash; wherever it ends it goes with a <b>poof in its own colour</b></dd>
         <dt>Saved games</dt><dd>A running program saves itself every few seconds and whenever you pause or leave. <b>RESUME</b> on the table picks it up, kit and all. Finished runs go in the record: best score per program, on the arch</dd>
         <dt>Two on the range</dt><dd>The <b>SUBSPACE</b> console to your right (or the buttons above). One of you hosts and reads out the four-digit code; the other keys it in and joins. The host runs the program &mdash; picks it, begins, pauses, ends; the guest fights alongside. You see each other as your wardrobes made you, weapons and all. Drones shoot at whoever is nearer, the warriors turn on whoever is nearer, and the score is shared. In <b>Velocity</b> it is Janeway's game: the disc lights your colour when you strike it and hunts the other player; a full impact is a round to the other side; first to six. No saves while linked</dd>
+        <dt>The PADD</dt><dd>The instructions, as a thing. A slate at the table's front-right corner: pick it up and <b>thumbstick forward or back turns the page</b>. Let it go gently and it <b>hangs in the air where you leave it</b> &mdash; park it anywhere you like to read; a throw still throws it. Your <b>wrist display</b> repeats every message the holodeck says, with your score and pips</dd>
         <dt>The wardrobe</dt><dd>Turn round from the table &mdash; the console is behind you, the mannequin beside it: <b>point at a button and pull the trigger</b> &mdash; gender, species, affiliation, trousers or skirt. The mannequin beside it wears your choices; so do you, down to the boots</dd>
         <dt>The line</dt><dd>Empty hand, squeeze grip with nothing in reach: a hook fires from the <b>wrist bracer</b>. Cast it toward a lost weapon and it homes, latches and <b>reels it back into your hand</b>. Cast it at a <b>light-target, the drone or the disc</b> and it hauls that in to arm's length &mdash; swing and let go to <b>throw it</b>: a flung target into the drone takes hull, through another target is a double, into the shell pops it; a flung drone slams whatever stops it. Let go still and it lets go. Cast at nothing and it is a rope dart. Grip released, or the trigger with an empty hand, recalls it (desktop: T)</dd>
-        <dt>Desktop</dt><dd>Mouse look · click / hold fire · WASD roams the whole room · Shift sprint · <b>Space dash</b> (dodge!) · C duck · wheel sets power · B or 1–9 weapon · X drops it · in the lobby, click a pad or press Enter · P pause</dd>
+        <dt>Desktop</dt><dd>Mouse look · click / hold fire · WASD roams the whole room · Shift sprint · <b>Space dash</b> (dodge!) · C duck · wheel sets power · B or 1–9 weapon, 0 the PADD ([ ] turns its pages) · X drops it · in the lobby, click a pad or press Enter · P pause</dd>
       </dl>
-      <p class="footnote">M0.27 feel prototype — two on the range over a subspace link (two channels, interpolated, self-healing); a lighter, pooled renderer; an LCARS palette of secondaries; the remote's hull, the disruptor's two settings, the hook that hauls, an orchestra; the drill (on a clock), Velocity (Janeway rules for two) and Calisthenics with two worlds, squads of Klingons and Nausicaans, and its own opera; settings on the pause menu, music in every room; a physical armory with real throws and catches, the sash, the line, the Onshape bat'leth, a body with a wardrobe, saved games and a record book. On Quest, open this
+      <p class="footnote">M0.28 feel prototype — seen in a real browser at last: metals that reflect, a console you can read, a dark table; the PADD and the wrist display; two on the range over a subspace link (two channels, interpolated, self-healing); a lighter, pooled renderer; an LCARS palette of secondaries; the remote's hull, the disruptor's two settings, the hook that hauls, an orchestra; the drill (on a clock), Velocity (Janeway rules for two) and Calisthenics with two worlds, squads of Klingons and Nausicaans, and its own opera; settings on the pause menu, music in every room; a physical armory with real throws and catches, the sash, the line, the Onshape bat'leth, a body with a wardrobe, saved games and a record book. On Quest, open this
         page in the headset browser. If the Enter button stays unavailable inside an embedded viewer,
         open the page in its own tab.</p>
       <p class="footnote" id="diag" style="font-family:monospace;font-size:11px;color:#6a6a5c;line-height:1.6"></p>
@@ -476,6 +477,7 @@ const TUNE = {
   // — catching —
   catchReach: 0.24,        // m from the hand a flying weapon is caught at, grip already squeezed
   catchArm: 1.6,           // m — a squeeze with something flying this close arms a catch instead of casting the line
+  paddParkSpeed: 1.5,      // m/s — let the PADD go slower than this and it hangs in the air where it is; faster is a throw
   // — grip reach: how close a release has to be to seat in something —
   holsterReach: 0.26,      // m, hips and shoulders
   sashReach: 0.16,         // m, a sheath on the sash (tighter — they sit close together)
@@ -735,6 +737,33 @@ addEventListener('resize', () => { if (renderer.xr.isPresenting) return;
   renderer.setSize(innerWidth, innerHeight); });
 
 const hemiLight = new THREE.HemisphereLight(0x8890b0, 0x0a0a10, 0.6); hemiLight.name = 'HemiLight'; scene.add(hemiLight);
+/* Metals reflect their surroundings or they reflect nothing — and without an environment the
+   chrome drone, the phasers and the armour rendered black. Three small worlds are baked into
+   prefiltered environment maps at startup: the holodeck (dark, with the glow of LCARS strips),
+   daylight for the arena, and firelight for Qo'noS. applyLighting picks one. */
+const envMaps = (() => {
+  const out = {};
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const build = (sky, ground, strips) => {
+      const es = new THREE.Scene();
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true }));
+      const pos = dome.geometry.attributes.position, col = new Float32Array(pos.count * 3), cs = new THREE.Color(sky), cg = new THREE.Color(ground);
+      for (let i = 0; i < pos.count; i++) { const t = Math.max(0, Math.min(1, pos.getY(i) / 10 * 0.5 + 0.5)); col[i * 3] = cg.r + (cs.r - cg.r) * t; col[i * 3 + 1] = cg.g + (cs.g - cg.g) * t; col[i * 3 + 2] = cg.b + (cs.b - cg.b) * t; }
+      dome.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3)); dome.name = 'EnvDome'; es.add(dome);
+      strips.forEach(([x, y, z, w, h, color], k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+        m.name = 'EnvStrip' + k; m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); });
+      const rt = pmrem.fromScene(es, 0.04); return rt.texture;
+    };
+    out.holodeck = build(0x1b1b26, 0x050508, [[0, 7, -5, 8, 0.4, 0xff9c00], [6, 5, 3, 0.4, 6, 0xcc99cc], [-6, 5, 3, 0.4, 6, 0xa58cff], [0, 9, 0, 3, 3, 0x6a6a7a], [0, 4, 8, 6, 0.3, 0xf0a030]]);
+    out.day = build(0xa9b8ea, 0x9a8560, [[2, 9, 1, 4, 4, 0xfff4dc], [0, 2, -9, 10, 2, 0xcfd8ee]]);
+    out.night = build(0x05060c, 0x3a1206, [[0, -3, 0, 12, 12, 0xff6a1a], [-5, 7, -9, 3, 3, 0x6fbf80], [6, 1, 4, 3, 3, 0xff4a10]]);
+    pmrem.dispose();
+  } catch (e) { out.holodeck = out.day = out.night = null; }
+  return out;
+})();
+function setEnvironment(name) { scene.environment = envMaps[name] || null; }
+setEnvironment('holodeck');
 const keyLight = new THREE.DirectionalLight(0xfff2d0, 0.5); keyLight.name = 'KeyLight';
 keyLight.position.set(2, 4, 1); scene.add(keyLight);
 
@@ -1236,6 +1265,57 @@ function buildType1() {
   return g;
 }
 
+/* — the PADD: the holodeck's instructions as a thing you pick up. A slim LCARS slate the size
+     of a paperback, pages on its face, flipped with the thumbstick while held. Let it go gently
+     and it hangs in the air where you left it — a holodeck projection — so it can be parked
+     anywhere you like to read; throw it and it flies and bounces like anything else.
+     (parts named, materials named & colored) */
+const PADD_PAGES = [
+  ['THE GRIP', ['Hold it to hold it. Squeeze near anything to take it.', 'Let go at a holster or sheath: it stows.', 'Let go anywhere else: it drops. Over the table, onto the table.', 'A second hand on a rifle, a pistol or the bat\u2019leth steadies it.', 'Let go with the first hand and it passes across.']],
+  ['HOLSTERS & THE SASH', ['Two on the hips, two over the shoulders: any weapon fits.', 'The bat\u2019leth wants the left shoulder.', 'The sash: six sheaths down the chest, d\u2019k tahgs only.', 'Let a knife go against your chest and it seats.', 'Calisthenics: a knife on each hip, the bat\u2019leth on the back, no sash.']],
+  ['THROWING & CATCHING', ['Let go mid-swing and a blade flies.', 'Point-first at speed it plants; flat, it bounces and lies.', 'Heavier weapons throw shorter and tumble slower.', 'Toss it up and squeeze as it comes back: caught, the way it lands.', 'Thumbstick with a blade in hand trims how it sits.']],
+  ['THE LINE', ['Empty hand, squeeze with nothing in reach: the hook fires from the wrist.', 'Cast at a lost weapon: it homes, latches, reels it in.', 'Cast at a light-target, the drone or the disc: hauled to arm\u2019s length.', 'Swing and let go to throw what it holds. Let go still and it lets go.', 'Trigger with an empty hand recalls it.']],
+  ['PHASERS', ['The trigger charges the cell; let go and the charge flies as one bolt.', 'Thumbstick right raises the setting, left lowers it: ten, stun to kill.', 'Hold on past a full charge and it vents as a beam.', 'B / Y fires too.', 'Disruptor: left is BOLT (charge and release), right is BEAM. Both high.']],
+  ['THE RANGE', ['Light-targets drift and dart; shoot them, or cut them.', 'The remote glows and chimes, then fires: sidestep, duck, or shoot the bolt.', 'The instant it fires it is open: tag it then.', 'Its hull is ten cells; everything that lands takes some. Burn it down: +300.', 'Four minutes on the clock. Three hits ends the program.']],
+  ['VELOCITY', ['The disc runs the walls, then comes for you.', 'Shoot it: it ricochets off the beam and comes back faster.', 'Head or chest is a full impact: one pip.', 'Linked: the disc lights your colour; a full impact is a round to the other side. First to six.', 'Five strikes burst the disc; the court serves another.']],
+  ['CALISTHENICS', ['A Klingon with a bat\u2019leth; from level 2, Nausicaans with a long blade.', 'Overhead cut: sidestep. Sweep: duck or step back.', 'Thrust: step aside. Slash at the neck: duck.', 'Meet the swing with your blade to parry. After a swing they are open.', 'Headshots count double. A killing blow with a blade takes the head, or an arm.']],
+  ['THE LOBBY', ['The console under the table\u2019s edge picks the program: touch or point, then trigger.', 'The wardrobe is behind you; the mannequin wears what you pick.', 'SUBSPACE, to your right: host a link, or key in a code and join.', 'A running program saves itself. RESUME picks it up.', 'Hold A / X to pause: the stick walks the settings.']],
+  ['THIS PADD', ['Thumbstick forward and back turns the page.', 'Let it go gently and it hangs where you left it. Park it anywhere.', 'Throw it and it flies. Grip near it to take it back.', 'When a program starts, a parked PADD clips to a free holster and comes with you.', 'Your wrist display repeats every message the holodeck says.']],
+];
+const paddScreen = (() => {
+  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 544;
+  const tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.MeshBasicMaterial({ map: tex }); mat.name = 'Mat_PaddScreen';
+  return { cv, ctx: cv.getContext('2d'), tex, mat, page: 0 };
+})();
+function drawPadd() {
+  const c = paddScreen.ctx, W = paddScreen.cv.width, H = paddScreen.cv.height, P = PADD_PAGES[paddScreen.page];
+  c.fillStyle = '#0c0c13'; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#ff9c00'; roundRect(c, 14, 14, 30, H - 28, 15); c.fill();
+  c.fillStyle = '#cc99cc'; roundRect(c, 14, 14, 30, 90, 15); c.fill();
+  const dsp = (px, w) => (w || 600) + ' ' + px + 'px Antonio, "Arial Narrow", sans-serif';
+  c.textBaseline = 'top'; c.textAlign = 'left';
+  c.fillStyle = '#8d8a7b'; c.font = dsp(17, 400); c.fillText('HOLODECK \u00b7 RECREATIONAL PROGRAMS', 62, 20);
+  c.fillStyle = '#f0a030'; c.font = dsp(34, 700); c.fillText(P[0], 62, 42);
+  c.fillStyle = '#e8e4d8'; c.font = dsp(21, 400);
+  let y = 100;
+  P[1].forEach(line => { wrapLines(c, line, W - 84, 4).forEach(ln => { c.fillText(ln, 62, y); y += 27; }); y += 10; });
+  c.fillStyle = '#cc99cc'; c.font = dsp(18, 400); c.textAlign = 'right';
+  c.fillText((paddScreen.page + 1) + ' / ' + PADD_PAGES.length + '  \u25b2 \u25bc', W - 18, H - 30); c.textAlign = 'left';
+  paddScreen.tex.needsUpdate = true;
+}
+function paddPage(dir) { paddScreen.page = (paddScreen.page + dir + PADD_PAGES.length) % PADD_PAGES.length; drawPadd(); AudioKit.chip(); }
+function buildPadd() {
+  const body = new THREE.MeshStandardMaterial({ color: 0x3a3d46, metalness: 0.6, roughness: 0.5 }); body.name = 'Mat_PaddBody';
+  const g = new THREE.Group(); g.name = 'PADD';
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.175, 0.012), body); slab.name = 'PaddBody'; g.add(slab);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.105, 0.149), paddScreen.mat); screen.name = 'PaddScreen'; screen.position.set(0, 0.004, 0.0065); g.add(screen);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.010, 0.002), new THREE.MeshBasicMaterial({ color: 0xff9c00 })); bar.material.name = 'Mat_PaddBar'; bar.name = 'PaddBar'; bar.position.set(0, -0.078, 0.0065); g.add(bar);
+  g.userData.label = 'PADD';
+  return g;
+}
+drawPadd();
+
 /* ───────────────────── training remote ───────────────────── */
 const remote = (() => {
   const chrome = new THREE.MeshStandardMaterial({ color: 0xc8ccd4, metalness: 0.95, roughness: 0.25 }); chrome.name = 'Mat_ChromeDisc';
@@ -1392,7 +1472,7 @@ function spawnBoltFx(from, dir, dist, charged, colors) {
 }
 function retireBolt(f) { scene.remove(f.g); f.g.visible = false; boltFree.push(f); }
 const _boltUp = new THREE.Vector3(0, 0, 1);
-const _bfp = new THREE.Vector3(), _segA = new THREE.Vector3(), _segB = new THREE.Vector3();
+const _segA = new THREE.Vector3(), _segB = new THREE.Vector3();
 /* Closest approach of a point to the segment a→b — a bolt moves ~0.7 m per frame,
    so testing only where it lands would let it tunnel straight through a disc. */
 function segmentDistance(a, b, pt) {
@@ -2078,6 +2158,7 @@ function drawHUD() {
   }
   { const B = bestFor(game.program); if (B.best) { c.textAlign = 'right'; c.fillStyle = '#8d8a7b'; c.font = dsp(26, 400);
       c.fillText('BEST ' + B.best, W - 40, 72); c.textAlign = 'left'; } }
+  if (lastToast && perf - lastToastAt < 4) { c.fillStyle = '#f0a030'; c.font = dsp(28, 600); c.fillText(lastToast, 140, 236); }   // the last word, between the numbers and the pips
   if (Net.active) { c.textAlign = 'right'; c.fillStyle = '#7de07a'; c.font = dsp(26, 600);
     c.fillText(game.program === 'velocity' && PLAYERS[1].present ? 'ROUNDS ' + (VEL.rounds.local || 0) + '–' + (VEL.rounds.guest || 0)
       : 'LINKED · ' + (Net.role === 'host' ? 'ALLY ' + Net.guestPips + ' PIPS' : Net.ally.name), W - 40, 108); c.textAlign = 'left'; }
@@ -2231,6 +2312,11 @@ function showPausePanel() {
 function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y);
   c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
   c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function wrapLines(c, text, maxW, maxLines) {
+  const words = String(text).split(' '), lines = []; let cur = '';
+  words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (c.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; });
+  if (cur) lines.push(cur); return lines.slice(0, maxLines);
+}
 </script>
 <script>
 /* ───────────────────── trigger / beam state ───────────────────── */
@@ -2375,7 +2461,6 @@ function changePower(w, delta) {
   toast('SETTING ' + next + ' · ' + powerLabel(next));
 }
 function blipPower(n) { AudioKit.ackBeep(); }
-function boltDamage(w) { return TUNE.boltDamageBase + TUNE.boltDamagePerEnergy * chargeCapEnergy(w); }
 function beamPowerScale(w) { return 0.4 + 0.12 * ((w.userData.power || 5)); }
 
 /* ═══════════════ the armory, the holsters, the sash, and the table ═══════════════
@@ -2402,6 +2487,8 @@ const ARMORY = [
   { id: 'comp',    label: 'COMPRESSION RIFLE',      build: buildCompRifle, isGun: true,  hands: 2, cap: 1.6, grip: 'forward', lay: 'side', mass: 2.8,  bounce: 0.20 },
   { id: 'batleth', label: "BAT'LETH",               build: buildBatleth,   isGun: false, hands: 2, grip: 'span', lay: 'flat', mass: 2.4,  bounce: 0.30, reach: 0.30, stick: 0.30, klingon: true },
   { id: 'dktahg',  label: "D'K TAHG",               build: buildDkTahg,    isGun: false, hands: 1, grip: 'span', lay: 'flat', mass: 0.5,  bounce: 0.40, reach: 0.255, stick: 0.50, count: 6, klingon: true },
+  // the instructions: no blade, no cell — picked up, read, parked in the air, thrown if you must
+  { id: 'padd',    label: 'PADD',                   build: buildPadd,      isGun: false, hands: 1, lay: 'screen', mass: 0.3, bounce: 0.20, klingon: true, padd: true },
 ];
 const arms = {};                       // instance id → the weapon ('fc', 'dktahg3', …)
 const ARMS = [];                       // every instance, in table order
@@ -2506,6 +2593,38 @@ const sash = new THREE.Group(); sash.name = 'KlingonSash'; sash.visible = false;
    two-bone arms out to the palms, fists at the palms. Height calibrates to your
    standing eye height. The same builder dresses the mannequin in the lobby.
    (parts named, materials named & colored per uniform) */
+/* The wrist display: a small LCARS face on each bracer. The headset player reads the toasts here —
+   the hit count, what was drawn or caught, who joined — and the score and clock between them.
+   It rides the arm, never the head: a glance at the wrist, the way a watch is read. */
+const wristDisplay = (() => {
+  const cv = document.createElement('canvas'); cv.width = 312; cv.height = 208;
+  const tex = new THREE.CanvasTexture(cv);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true }); mat.name = 'Mat_WristDisplay';
+  return { cv, ctx: cv.getContext('2d'), tex, mat };
+})();
+let wristDirty = true, wristClock = 0;
+const wristIdleMat = new THREE.MeshBasicMaterial({ color: 0x2a1a33 }); wristIdleMat.name = 'Mat_WristIdle';   // the ally's face: lit, but theirs to read
+function drawWrist() {
+  const c = wristDisplay.ctx, W = wristDisplay.cv.width, H = wristDisplay.cv.height;
+  c.clearRect(0, 0, W, H);
+  c.fillStyle = 'rgba(12,12,19,0.96)'; roundRect(c, 0, 0, W, H, 22); c.fill();
+  c.fillStyle = '#ff9c00'; roundRect(c, 10, 10, 16, H - 20, 8); c.fill();
+  const dsp = (px, w) => (w || 600) + ' ' + px + 'px Antonio, "Arial Narrow", sans-serif';
+  c.textBaseline = 'top'; c.textAlign = 'left';
+  const fresh = perf - lastToastAt < 3.2 && lastToast;
+  if (fresh) {
+    c.fillStyle = '#f0a030'; c.font = dsp(34, 700);
+    wrapLines(c, lastToast, W - 60, 3).forEach((ln, k) => c.fillText(ln, 42, 16 + k * 40));
+  } else if (game.phase === 'playing') {
+    c.fillStyle = '#cc99cc'; c.font = dsp(22, 400); c.fillText('SCORE', 42, 14);
+    c.fillStyle = '#f0a030'; c.font = dsp(54, 700); c.fillText(String(game.score), 42, 36);
+    c.fillStyle = '#cc99cc'; c.font = dsp(22, 400); c.textAlign = 'right';
+    c.fillText(game.program === 'range' ? fmtClock(clockLeft()) : waveLabel(game.program) + ' ' + game.wave, W - 20, 14); c.textAlign = 'left';
+  } else { c.fillStyle = '#8d8a7b'; c.font = dsp(26, 400); c.fillText(game.phase === 'select' ? 'THE LOBBY' : 'HOLODECK', 42, 24); }
+  for (let i = 0; i < TUNE.pips; i++) { c.beginPath(); c.arc(56 + i * 36, H - 36, 11, 0, Math.PI * 2); c.fillStyle = i < game.pips ? '#f0a030' : '#232330'; c.fill(); }
+  if (Net.active) { c.fillStyle = '#7de07a'; c.font = dsp(20, 600); c.textAlign = 'right'; c.fillText('LINKED', W - 20, H - 46); c.textAlign = 'left'; }
+  wristDisplay.tex.needsUpdate = true;
+}
 const AVATAR = { gender: 'nb', species: 'klingon', affiliation: 'starfleet', uniform: 'pants' };
 const AVATAR_OPTIONS = {
   gender:      [['nb', 'NON-BINARY'], ['female', 'FEMALE'], ['male', 'MALE']],
@@ -2559,7 +2678,7 @@ function buildBody(a, withHead, withBracers) {
     foreL:  limb('ForearmL', 0.046, 0.04, M.sleeve),   foreR:  limb('ForearmR', 0.046, 0.04, M.sleeve),
     handL:  box('FistL', 0.05, 0.09, 0.085, M.skin),   handR:  box('FistR', 0.05, 0.09, 0.085, M.skin),
     shoulderL: null, shoulderR: null, skirtMesh: null, lames: [], badge: null, head: null, hair: null, ridge: null, bracers: {} };
-  if (withBracers) ['left', 'right'].forEach(side => {          // the line's bracer: a steel band on the wrist, its port on the underside
+  if (withBracers) ['left', 'right'].forEach(side => {          // the line's bracer: a steel band on the wrist, its port on the underside, a display on top
     const b = new THREE.Group(); b.name = 'GrappleBracer' + (side === 'left' ? 'L' : 'R'); g.add(b);
     const steel = mat('BracerSteel', 0x6f7480, true);
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.007, 8, 20), steel); band.name = 'BracerBand'; band.rotation.x = Math.PI / 2; b.add(band);
@@ -2567,7 +2686,9 @@ function buildBody(a, withHead, withBracers) {
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 8, 8), new THREE.MeshBasicMaterial({ color: 0xa58cff }));
     lamp.material.name = 'Mat_BracerLamp'; lamp.name = 'BracerLamp'; b.add(lamp);
     const portAnchor = new THREE.Object3D(); portAnchor.name = 'BracerPortAnchor'; b.add(portAnchor);
-    rig.bracers[side] = { g: b, band, port, lamp, portAnchor };
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.084, 0.056), withBracers === 'ally' ? wristIdleMat : wristDisplay.mat); face.name = 'WristDisplay'; b.add(face);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.066, 0.006), steel); bezel.name = 'WristBezel'; b.add(bezel);
+    rig.bracers[side] = { g: b, band, port, lamp, portAnchor, face, bezel };
   });
   if (empire) {                                                        // pauldrons for the Empire
     rig.shoulderL = box('PauldronL', 0.13, 0.07, 0.16, M.metal); rig.shoulderR = box('PauldronR', 0.13, 0.07, 0.16, M.metal);
@@ -2611,7 +2732,7 @@ function twoBone(S, W, L1, L2, pole, outElbow, outWrist) {
   outElbow.copy(S).addScaledVector(_ikD, L1 * Math.cos(a)).addScaledVector(_ikP, L1 * Math.sin(a));
 }
 const _lA = new THREE.Vector3(), _lB = new THREE.Vector3(), _lC = new THREE.Vector3(), _lE = new THREE.Vector3(), _lW = new THREE.Vector3(),
-      _lPole = new THREE.Vector3(), _lQ = new THREE.Quaternion(), _lQ2 = new THREE.Quaternion(), _lDir = new THREE.Vector3(), _lUp = new THREE.Vector3(0, 1, 0);
+      _lPole = new THREE.Vector3(), _lQ = new THREE.Quaternion(), _lQ2 = new THREE.Quaternion(), _lDir = new THREE.Vector3(), _lUp = new THREE.Vector3(0, 1, 0), _lM = new THREE.Matrix4(), _lX = new THREE.Vector3();
 function placeLimb(m, A, B) {
   m.position.copy(A).add(B).multiplyScalar(0.5);
   _lDir.copy(B).sub(A); const L = _lDir.length();
@@ -2679,12 +2800,20 @@ function poseBody(rig, F) {
         _lA.copy(_lC).applyQuaternion(_lQ2).normalize();               // the underside direction, locally
         br.port.position.copy(_lA).multiplyScalar(0.045); br.port.quaternion.setFromUnitVectors(_lUp, _lA);
         br.lamp.position.copy(_lA).multiplyScalar(0.058); br.portAnchor.position.copy(_lA).multiplyScalar(0.062);
+        if (br.face) {                                                // the display: on the back-of-hand side of the forearm, a little up from the band,
+          _lB.copy(_lA).negate();                                       // laid out like a watch — read with the forearm across the chest, back of the hand up
+          br.bezel.position.copy(_lB).multiplyScalar(0.048).addScaledVector(_lUp, -0.05);
+          br.face.position.copy(_lB).multiplyScalar(0.052).addScaledVector(_lUp, -0.05);
+          _lC.crossVectors(_lUp, _lB).multiplyScalar(side).normalize();   // the top of the text: the far edge of the forearm, away from the body
+          _lQ2.setFromRotationMatrix(_lM.makeBasis(_lX.crossVectors(_lC, _lB).normalize(), _lC, _lB));   // x = up × normal, y = up, z = normal
+          br.face.quaternion.copy(_lQ2); br.bezel.quaternion.copy(_lQ2);
+        }
       }
     });
 }
 /* the player's own body, and the mannequin in the lobby */
 const avatar = { rig: null, stand: 1.5, dummy: null, dummyAt: new THREE.Vector3(0.62, 0, 1.95) };
-const _avP = new THREE.Vector3(), _avQ = new THREE.Quaternion(), _avM = new THREE.Matrix4();
+const _avP = new THREE.Vector3();
 function handForSide(side) {
   for (const h of hands) if (h.src && h.src.handedness === side) return h.index;
   return side === 'left' ? 0 : 1;
@@ -2720,9 +2849,13 @@ function bodyTick() {
   poseBody(rig, playerFrame);
 }
 
+/* A canvas panel on a frame: both tilted together, the panel stood off the frame's face along
+   the tilted normal. (Offsetting along Z left the program console's panel inside its own frame.) */
+function standOff(mesh, tilt, dist) { mesh.rotation.x = tilt; mesh.position.y += -Math.sin(tilt) * dist; mesh.position.z += Math.cos(tilt) * dist; }   // a plane's normal after R_x(tilt) is (0, -sin, cos)
 /* The staging table: the whole armory laid out, and the three lobby pads along its
    front edge — the arch and the table are one room now. */
 const TABLE_W = 2.4, TABLE_D = 1.0, TABLE_TOP = 0.945, CONSOLE_W = 1.6, CONSOLE_H = 0.44;
+const CONSOLE_Y = 0.66, CONSOLE_Z = TABLE_D / 2 + 0.04, CONSOLE_TILT = -0.28;   // the console's centre on the table's front face, leaning back
 const stageTable = new THREE.Group(); stageTable.name = 'WeaponTable';
 stageTable.position.set(0, 0, -0.85); scene.add(stageTable);
 const _lz = new THREE.Vector3(), _ly = new THREE.Vector3(), _lx = new THREE.Vector3(), _lm = new THREE.Matrix4();
@@ -2738,8 +2871,9 @@ function orientAnchor(a, zDir, yDir) {                      // local Z → zDir,
   const trim = new THREE.MeshBasicMaterial({ color: 0xf0a030 }); trim.name = 'Mat_TableTrim';
   const top = new THREE.Mesh(new THREE.BoxGeometry(TABLE_W, 0.05, TABLE_D), wood);
   top.name = 'TableTop'; top.position.y = 0.92; stageTable.add(top);
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(TABLE_W + 0.02, 0.008, TABLE_D + 0.02), trim);
-  lip.name = 'TableTrim'; lip.position.y = 0.947; stageTable.add(lip);
+  [[0, TABLE_D / 2 + 0.005, TABLE_W + 0.02, 0.014], [0, -TABLE_D / 2 - 0.005, TABLE_W + 0.02, 0.014], [TABLE_W / 2 + 0.005, 0, 0.014, TABLE_D + 0.02], [-TABLE_W / 2 - 0.005, 0, 0.014, TABLE_D + 0.02]]
+    .forEach(([x, z, w, d], i) => { const bar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.012, d), trim);   // a lit edge round the top, the top itself dark
+      bar.name = 'TableTrim' + (i + 1); bar.position.set(x, 0.945, z); stageTable.add(bar); });
   [[-1.08, -0.38], [1.08, -0.38], [-1.08, 0.38], [1.08, 0.38]].forEach(([x, z], i) => {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.06), wood);
     leg.name = 'TableLeg' + (i + 1); leg.position.set(x, 0.45, z); stageTable.add(leg);
@@ -2760,17 +2894,19 @@ function orientAnchor(a, zDir, yDir) {                      // local Z → zDir,
   slot(arms.t1,       -0.41,  0.25, 0.028, [ 0, 0, 1], [-1, 0, 0]);
   slot(arms.disruptor, -0.18, 0.25, 0.028, [ 0, 0, 1], [-1, 0, 0]);
   instancesOf('dktahg').forEach((w, k) => slot(w, 0.06 + k * 0.19, 0.25, 0.015));   // six in a row, blades away
+  slot(arms.padd, 1.10, 0.40, 0.008, [0, 1, 0], [0, 0, -1]);                           // the PADD at the front-right corner, screen up
   // the program console: an LCARS panel standing at the front edge, tilted up to you
   const conMat = new THREE.MeshStandardMaterial({ color: 0x565a63, metalness: 0.7, roughness: 0.4 }); conMat.name = 'Mat_ConsoleFrame';
+  // hung on the table's front face, under the lip, tilted up a little toward you: it hides nothing on the top
   const conFrame = new THREE.Mesh(new THREE.BoxGeometry(CONSOLE_W + 0.06, CONSOLE_H + 0.06, 0.03), conMat);
-  conFrame.name = 'ProgramConsoleFrame'; conFrame.position.set(0, TABLE_TOP + 0.20, TABLE_D / 2 - 0.05); conFrame.rotation.x = -0.62; stageTable.add(conFrame);
+  conFrame.name = 'ProgramConsoleFrame'; conFrame.position.set(0, CONSOLE_Y, CONSOLE_Z); conFrame.rotation.x = CONSOLE_TILT; stageTable.add(conFrame);
 }
 const tableConsole = (() => {
   const cv = document.createElement('canvas'); cv.width = 1600; cv.height = 440;
   const tex = crispTexture(new THREE.CanvasTexture(cv));
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true }); mat.name = 'Mat_ProgramConsole';
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CONSOLE_W, CONSOLE_H), mat); mesh.name = 'ProgramConsole';
-  mesh.position.set(0, TABLE_TOP + 0.20, TABLE_D / 2 - 0.05 + 0.017); mesh.rotation.x = -0.62;
+  mesh.position.set(0, CONSOLE_Y, CONSOLE_Z); standOff(mesh, CONSOLE_TILT, 0.02);
   stageTable.add(mesh);
   return { cv, ctx: cv.getContext('2d'), tex, mesh, W: CONSOLE_W, H: CONSOLE_H, buttons: [] };
 })();
@@ -2832,7 +2968,7 @@ const wardrobe = (() => {
   const tex = crispTexture(new THREE.CanvasTexture(cv));
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true }); mat.name = 'Mat_WardrobePanel';
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(WARDROBE_W, WARDROBE_H), mat);
-  panel.name = 'WardrobePanel'; panel.position.set(0, 1.32, 0.04); panel.rotation.x = -0.22; g.add(panel);
+  panel.name = 'WardrobePanel'; panel.position.set(0, 1.32, 0.02); standOff(panel, -0.22, 0.02); g.add(panel);
   return { g, panel, cv, ctx: cv.getContext('2d'), tex, buttons: [] };
 })();
 function drawWardrobe() {
@@ -2933,7 +3069,6 @@ const CALIS = {
   headRadius: 0.25, torsoRadius: 0.24, parryReach: 0.22, bodyReach: 0.32,
   ptsHit: 100, ptsParry: 50, ptsKill: 300, ptsChip: 25, ptsDodge: 10,
 };
-const KLINGON_WEAPONS = ['batleth', 'dktahg', 'disruptor'];
 function weaponAllowed(w) { return game.program !== 'calisthenics' || !!w.userData.def.klingon; }
 /* the warrior's kit: a d'k tahg on each hip, the bat'leth over the left shoulder, and no sash —
    the sheaths are emptied onto the table. Whatever Klingon arm is already in a hand stays there. */
@@ -3059,6 +3194,7 @@ function calisWorldName() { return SETTINGS.calisWorld === 'qonos' ? 'qonos' : '
 /* the scene's lighting for the program in hand */
 function applyLighting() {
   const c = game.program === 'calisthenics', world = calisWorldName();
+  setEnvironment(c ? (world === 'arena' ? 'day' : 'night') : 'holodeck');
   if (c && world === 'arena') {
     scene.background.setHex(0xa9b8ea); scene.fog.color.setHex(0xd6ccb4); scene.fog.density = 0.011;
     hemiLight.color.setHex(0xdfe8ff); hemiLight.groundColor.setHex(0x8a7a5a); hemiLight.intensity = 0.95;
@@ -3181,7 +3317,6 @@ function warriorHide() {
   ARMS.forEach(w => { if (w.userData.stuckTo) dropFromWarrior(w); });
   gibs.forEach(g => scene.remove(g.mesh)); gibs.length = 0;
 }
-const liveWarriors = () => warriors.filter(W => W.state !== 'off' && W.state !== 'dead');
 /* ── hits on an enemy ── */
 const _wHead = new THREE.Vector3(), _wTo = new THREE.Vector3(), _wPerp = new THREE.Vector3(), _wS = new THREE.Vector3(), _wB = new THREE.Vector3(), _wH = new THREE.Vector3();
 const _sgA = new THREE.Vector3(), _sgB = new THREE.Vector3();
@@ -3203,7 +3338,6 @@ function warriorAt(p, extra) {
   }
   return null;
 }
-function warriorBodyHit(p, extra) { return warriorAt(p, extra); }
 /* an enemy takes a hit from anything of yours. Open (after a swing, or staggered) it counts,
    twice for the head; winding up, the attack breaks; otherwise a chip. A killing blow from a
    blade takes a limb: the head if that is where it landed, else the arm on that side. */
@@ -3518,7 +3652,7 @@ function allyEnsure(avatar) {
   const A = Net.ally;
   if (A.rig && A.avatar && JSON.stringify(A.avatar) === JSON.stringify(avatar)) return;
   if (A.rig) scene.remove(A.rig.g);
-  A.avatar = Object.assign({}, avatar); A.rig = buildBody(A.avatar, true, true); A.rig.g.name = 'AllyBody'; A.rig.g.visible = false; scene.add(A.rig.g);
+  A.avatar = Object.assign({}, avatar); A.rig = buildBody(A.avatar, true, 'ally'); A.rig.g.name = 'AllyBody'; A.rig.g.visible = false; scene.add(A.rig.g);
 }
 function allyHide() { const A = Net.ally; A.have = false; if (A.rig) A.rig.g.visible = false; for (const id in Net.ghosts) Net.ghosts[id].visible = false; A.hands = [null, null]; A.kit = []; A.beam = [null, null]; }
 function ghostFor(id) {
@@ -3529,7 +3663,7 @@ function ghostFor(id) {
   if (g.userData.samples) g.userData.label = w.userData.label;
   scene.add(g); Net.ghosts[id] = g; return g;
 }
-const _naP = new THREE.Vector3(), _naQ = new THREE.Quaternion(), _naE = new THREE.Euler();
+const _naP = new THREE.Vector3(), _naE = new THREE.Euler();
 function allyTick(dt) {
   const A = Net.ally; if (!A.have || !A.rig) return;
   const t = allyBlend();
@@ -3758,7 +3892,7 @@ const comm = (() => {
   const cv = document.createElement('canvas'); cv.width = 900; cv.height = 720;
   const tex = crispTexture(new THREE.CanvasTexture(cv));
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true }); mat.name = 'Mat_CommPanel';
-  const panel = new THREE.Mesh(new THREE.PlaneGeometry(COMM_W, COMM_H), mat); panel.name = 'CommPanel'; panel.position.set(0, 1.32, 0.04); panel.rotation.x = -0.22; g.add(panel);
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(COMM_W, COMM_H), mat); panel.name = 'CommPanel'; panel.position.set(0, 1.32, 0.02); standOff(panel, -0.22, 0.02); g.add(panel);
   return { g, panel, cv, ctx: cv.getContext('2d'), tex, buttons: [] };
 })();
 const COMM_BUTTONS = (() => {
@@ -3902,7 +4036,15 @@ const HOLD = {};
   // bat'leth, one hand on the centre bar: the bar (its X) runs through the fist, the
   // points (its −Z) go out of the knuckles, the plate stands edge-on to the palm
   HOLD.batleth = { q: mk([0, 1, 0], [-1, 0, 0], [0, 0, 1]), offset: new THREE.Vector3(0, 0, 0) };
+  // the PADD, held like a phone: its screen (+Z) faces the way the palm faces (the fist's −X on
+  // the right hand, +X on the left), the top of the page (+Y) up out of the fist, the slate
+  // standing a little off the palm. Turn the palm toward you to read it.
+  HOLD.padd    = { q: mk([0, 0, 1], [0, 1, 0], [-1, 0, 0]), offset: new THREE.Vector3(-0.045, 0.03, 0),
+                   qL: mk([0, 0, -1], [0, 1, 0], [1, 0, 0]), offsetL: new THREE.Vector3(0.045, 0.03, 0) };
 }
+function holdFor(w, i) { const h = HOLD[w.userData.def.id]; if (!h || !h.qL) return h;
+  const side = (hands[i] && hands[i].src && hands[i].src.handedness) || (i === 0 ? 'left' : 'right');
+  return side === 'left' ? { q: h.qL, offset: h.offsetL } : h; }
 /* A per-blade trim on top of HOLD, in the fist's own frame: pitch tilts the blade toward the
    knuckles or back (about the fist's X), twist turns it about its own length (the fist's Y).
    Dialled in the headset with the thumbstick — forward/back pitches, left/right twists, 10° a
@@ -4033,10 +4175,17 @@ function releaseWeapon(w, i) {
   }
   if (!handPose(i, _hp, _hq)) { dropWeapon(w, i); return; }
   const speed = handPeakVel(handOf(i), _thv);                  // fastest recent frame: fingers open after the apex
+  if (u.def.padd && speed < TUNE.paddParkSpeed) { parkPadd(w); return; }   // the PADD hangs where you leave it
   if (!u.isGun && speed >= TUNE.throwSpeed && throwWeapon(w, i, _thv)) return;
   const k = nearestFreeHolster(_hp, w);
   if (k >= 0) { stowIn(w, k); AudioKit.ackBeep(); toast('STOWED · ' + HOLSTERS[k].label); return; }
   dropWeapon(w, i);
+}
+function parkPadd(w) {
+  const u = w.userData; cancelTrigger(w);
+  u.holder = 'stuck'; u.support = null; u.dropped = false; u.useCameraRay = false; if (u.vel) u.vel.set(0, 0, 0);
+  const k = thrown.indexOf(w); if (k >= 0) thrown.splice(k, 1);
+  refreshHeld(); hudDirty = true; AudioKit.chip(); toast('PADD · PARKED');
 }
 /* The peak of the last few frames of hand velocity — a throw is decided by the swing,
    not by the frame the grip button happened to open on. */
@@ -4114,6 +4263,7 @@ const _fwd = new THREE.Vector3();
 function layToRest(w) {
   _fwd.set(0, 0, -1).applyQuaternion(w.quaternion);
   const yaw = Math.hypot(_fwd.x, _fwd.z) > 0.2 ? Math.atan2(-_fwd.x, -_fwd.z) : Math.random() * Math.PI * 2;
+  if (w.userData.def.lay === 'screen') { w.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ'); return; }   // face up
   w.rotation.set(0, yaw, w.userData.def.lay === 'side' ? Math.PI / 2 : 0);
 }
 /* The deepest penetration of a point into any surface of the room: the floor, the
@@ -4428,7 +4578,6 @@ function hookHoldTick(L, tip, dt) {
 function hookLetGo(L, i) {
   const C = L.caught; L.caught = null; if (!C) return;
   const hand = handOf(i); const speed = hand ? handPeakVel(hand, _lv) : 0;
-  const tip = L.pts[LINE_SEGS];
   if (speed >= TUNE.throwSpeed) {
     _lv.multiplyScalar(TUNE.throwBoost * 1.4);
     if (C.kind === 'target') { C.obj.userData.hooked = null; C.obj.userData.flung = _lv.clone(); C.obj.userData.flungT = 0; toast('FLUNG · LIGHT-TARGET'); }
@@ -4558,7 +4707,7 @@ function loadoutTick(dt) {
       w.quaternion.copy(_hq);
       if (u.baseY === undefined) { u.baseY = 0; }
     } else if (melee && HOLD[u.def.id]) {                 // one hand on a blade: seat it in the fist, the way it was caught
-      const h = HOLD[u.def.id];
+      const h = holdFor(w, i);
       w.quaternion.copy(_hq).multiply(holdTweakQ(u.def.id)).multiply(h.q).multiply(HOLD_VARIANTS[u.holdVariant || 0].q);
       w.position.copy(_mainP).add(_mainP2.copy(h.offset).applyQuaternion(_hq));
     } else {
@@ -4578,7 +4727,6 @@ function handFire(hand, down, src) {
   down ? triggerDown(w, src) : triggerUp(w, src);
 }
 /* The lobby pads: trigger with a hand over one (desktop: look at it and click). */
-const _ray = new THREE.Raycaster();
 function tryLobbyPad(hand) {
   const i = hand && hand.index !== undefined ? hand.index : 2;
   let pad = null;
@@ -4725,7 +4873,6 @@ for (let i = 0; i < 2; i++) {
 
 function pollHandButtons() {
   for (const hand of hands) {
-    const i = hand.index;
     const gp = hand.src && hand.src.gamepad;
     if (!gp || !gp.buttons) { hand.prevLower = hand.prevUpper = hand.prevStick = false; hand.prevAx = 0; continue; }
     const lower = !!(gp.buttons[4] && gp.buttons[4].pressed);
@@ -4755,6 +4902,9 @@ function pollHandButtons() {
       if (w.userData.isGun) {
         if (ax > 0.6 && pAx <= 0.6) changePower(w, 1);
         if (ax < -0.6 && pAx >= -0.6) changePower(w, -1);
+      } else if (!w.userData.isEmpty && w.userData.def.padd) {                // the PADD: turn the page
+        if (ay < -0.6 && pAy >= -0.6) paddPage(1);
+        if (ay > 0.6 && pAy <= 0.6) paddPage(-1);
       } else if (!w.userData.isEmpty && HOLD_TWEAK[w.userData.def.id]) {     // a blade: trim how it sits
         if (ax > 0.6 && pAx <= 0.6) nudgeHold(w, 'twist', 10);
         if (ax < -0.6 && pAx >= -0.6) nudgeHold(w, 'twist', -10);
@@ -4848,18 +4998,22 @@ function setupDesk() {
     const w = handWeapon(desk.hand);
     if (w && w.userData.isGun) changePower(w, e.deltaY < 0 ? 1 : -1);
   }, { passive: true });
-  document.addEventListener('keydown', e => { desk.keys[e.code] = true;
+  document.addEventListener('keydown', deskKeyDown);
+  document.addEventListener('keyup', e => { desk.keys[e.code] = false; });
+}
+function deskKeyDown(e) { desk.keys[e.code] = true;
     if (e.code === 'KeyP' && game.mode === 'desk') { togglePause(); return; }
     if (game.mode !== 'desk' || !desk.hand || game.paused) return;
     if (e.code === 'Space' && desk.dashCd <= 0 && game.running) {
       deskDashDir(desk.dashVel).multiplyScalar(6.5); desk.dashCd = 1.2; AudioKit.feintOff();
     }
     if (e.code === 'Enter' && game.phase === 'select') { beginDrill(); return; }
-    if (/^Digit[1-9]$/.test(e.code)) {              // desktop: pick straight off the rack
-      const def = ARMORY[Number(e.code.slice(5)) - 1];
+    if (/^Digit[0-9]$/.test(e.code)) {              // desktop: pick straight off the rack (0 is the PADD)
+      const n = Number(e.code.slice(5)), def = n === 0 ? ARMORY.find(d => d.padd) : ARMORY[n - 1];
       if (def) deskTake(def);
       return;
     }
+    if (e.code === 'BracketRight' || e.code === 'BracketLeft') { const cur = heldBy(2); if (cur && cur.userData.def.padd) paddPage(e.code === 'BracketRight' ? 1 : -1); return; }
     if (e.code === 'KeyG') { const cur = heldBy(2);
       if (cur && !cur.userData.isGun) {                        // desktop throw, straight ahead
         camera.getWorldDirection(_gz); _gz.multiplyScalar(9); _gz.y += 1.2;
@@ -4872,10 +5026,9 @@ function setupDesk() {
     if (e.code === 'KeyB' || e.code === 'KeyQ') {   // step through the armory
       const cur = heldBy(2);
       const at = cur ? ARMORY.indexOf(cur.userData.def) : -1;
-      deskTake(ARMORY[(at + 1) % ARMORY.length]);
-    } });
-  document.addEventListener('keyup', e => { desk.keys[e.code] = false; });
-}
+      let nx = ARMORY[(at + 1) % ARMORY.length]; if (nx.padd) nx = ARMORY[(at + 2) % ARMORY.length];
+      deskTake(nx);
+    } }
 /* Desktop has no grip: a key swaps what is in the hand, the old one goes back to the table. */
 function deskTake(def) {
   const cur = heldBy(2);
@@ -5196,8 +5349,10 @@ document.getElementById('btn-quit').addEventListener('click', quitToMenu);
 document.getElementById('btn-leave').addEventListener('click', leaveHolodeck);
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
+let lastToast = '', lastToastAt = -9;
 function toast(msg) {
   if (Net.acting === 'guest') { Net.event({ k: 'toast', m: msg }); return; }
+  lastToast = msg; lastToastAt = perf; wristDirty = true; hudDirty = true;   // the headset reads it on the wrist and the arch
   toastEl.textContent = msg; toastEl.style.opacity = 1;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.style.opacity = 0, 1400); }
 
@@ -5294,7 +5449,6 @@ function tryRestart() { if (game.over && gt - endedAt > 1.5) { resetGame(); flas
    scores: best score and best wave/speed/level per program, and the last five
    runs. All in this browser's storage. */
 const SAVE_KEY = 'phaserRange.save', SCORES_KEY = 'phaserRange.scores';
-let saveExists = false;
 const SCORES = { range: { best: 0, bestWave: 0, runs: [] }, velocity: { best: 0, bestWave: 0, runs: [] }, calisthenics: { best: 0, bestWave: 0, runs: [] } };
 function loadScores() {
   try { const raw = localStorage.getItem(SCORES_KEY); if (!raw) return;
@@ -5310,11 +5464,10 @@ function recordRun(program, score, wave) {
   saveScores(); return record;
 }
 function loadSave() {
-  try { const raw = localStorage.getItem(SAVE_KEY); saveExists = !!raw; return raw ? JSON.parse(raw) : null; }
-  catch (e) { saveExists = false; return null; }
+  try { const raw = localStorage.getItem(SAVE_KEY); return raw ? JSON.parse(raw) : null; }
+  catch (e) { return null; }
 }
-function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} saveExists = false; if (typeof drawTableConsole === 'function') drawTableConsole(); }
-function noteSaved() { if (game.phase !== 'select' && typeof drawTableConsole === 'function') drawTableConsole(); }
+function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} if (typeof drawTableConsole === 'function') drawTableConsole(); }
 /* everything a program needs to pick up where it left off */
 function snapshotGame() {
   const kit = ARMS.map(w => [w.userData.id, w.userData.holder]);
@@ -5329,7 +5482,7 @@ function snapshotGame() {
 function saveGame() {
   if (Net.active) return false;                                  // a linked program is not saved
   if (game.phase !== 'playing' || !game.running) return false;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshotGame())); saveExists = true; return true; } catch (e) { return false; }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(snapshotGame())); return true; } catch (e) { return false; }
 }
 /* the lobby's RESUME: the saved program, back at its score and wave, your kit where it was */
 function resumeGame() {
@@ -5619,6 +5772,7 @@ renderer.setAnimationLoop((time) => {
   }
   if (dt > 0) { const f = 1 / dt; fpsAvg = fpsAvg ? fpsAvg + (f - fpsAvg) * 0.06 : f; }
   fpsClock += dt; if (fpsClock > 0.5) { fpsClock = 0; hudDirty = true; }   // (also keeps the range clock ticking on the panel)
+  wristClock += dt; if (wristDirty && (wristClock > 0.1 || perf - lastToastAt < 0.2)) { wristClock = 0; wristDirty = false; drawWrist(); if (perf - lastToastAt < 3.4) wristDirty = true; }
 
   vrControllers.forEach(c => c.visible = renderer.xr.isPresenting);
   refreshPlayers();
@@ -5663,6 +5817,7 @@ renderer.setAnimationLoop((time) => {
   hudClock += dt;
   if ((hudDirty && hudClock > 0.1) || game.over && hudClock > 0.5) {
     drawHUD(); if (game.mode === 'desk') drawDomHud(); hudDirty = false; hudClock = 0;
+    if (game.mode === 'vr') wristDirty = true;
   }
   if (game.mode === 'desk' && game.hits !== lastHits) {
     if (game.hits > lastHits) reticlePulse();

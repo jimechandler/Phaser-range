@@ -1,0 +1,5 @@
+node_modules/
+rt/game.js
+rt/shots/*.png
+rt/views/*.png
+rt/serve.log

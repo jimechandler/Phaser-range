@@ -17,7 +17,7 @@ suite('grip takes a knife off the table and holds it while squeezed', () => {
   assert(heldBy(0) === k1, 'nearest table weapon comes into the hand');
   assert(k1.userData.holder === 'hand0', 'holder is the hand');
   frame();
-  assert(k1.position.distanceTo(worldOf(ctrl(0))) < 1e-6, 'the knife rides the controller');
+  assert(near(k1.position.distanceTo(fistCenter(0).addScaledVector(fistAxis(0, [0, 1, 0]), 0.05)), 0, 1e-6), 'the knife rides the fist, guard 5 cm up from its centre');
   grip(0);
   assert(heldBy(0) === k1, 'a second squeeze while full does nothing');
 });
